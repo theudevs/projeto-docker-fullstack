@@ -1,0 +1,95 @@
+# Versão do Docker Compose
+version: '3.8'
+
+# Definição dos serviços (containers)
+services:
+  # Serviço do Backend (NestJS)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend_service
+    # Garante que as dependências sejam instaladas antes de iniciar o servidor
+    command: sh -c "npm install && npm run start:dev"
+    ports:
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
+    volumes:
+      - ./backend:/usr/app
+      - /usr/app/node_modules # Protege a pasta node_modules de dentro do container
+    env_file:
+      - .env
+    networks:
+      - app-network
+    depends_on:
+      - db
+
+  # Serviço do Frontend (React + Vite)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend_service
+    # Garante as dependências e inicia o Vite para ser acessível na rede Docker
+    command: sh -c "npm install && npm run dev -- --host"
+    ports:
+      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
+    volumes:
+      - ./frontend:/usr/app
+      - /usr/app/node_modules # Protege a pasta node_modules de dentro do container
+    env_file:
+      - .env
+    networks:
+      - app-network
+
+  # Serviço do Banco de Dados (PostgreSQL)
+  db:
+    image: postgres:14-alpine
+    container_name: postgres_db
+    ports:
+      - "${DB_PORT}:5432"
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # Serviço de Administração do Banco de Dados (pgAdmin)
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin_service
+    ports:
+      - "${PGADMIN_PORT}:80"
+    env_file:
+      - .env
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - app-network
+    depends_on:
+      - db
+
+  # Serviço de Proxy Reverso (Nginx)
+  proxy:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: nginx_proxy
+    ports:
+      - "80:80"
+    networks:
+      - app-network
+    depends_on:
+      - frontend
+      - backend
+
+# Definição dos volumes (para persistência de dados)
+volumes:
+  postgres_data:
+  pgadmin_data:
+
+# Definição da rede customizada
+networks:
+  app-network:
+    driver: bridge
+
